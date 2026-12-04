@@ -1,53 +1,82 @@
+
 <!DOCTYPE html>
 <html lang="id">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Peta Batas Wilayah Danapati</title>
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
-        integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tM/miZyoHS5obTRR9BMY=" crossorigin=""/>
-  <style>
-    * { box-sizing: border-box; }
-    html, body { margin: 0; height: 100%; font-family: Arial, sans-serif; }
-    .header { background: #123c2b; color: white; padding: 14px 18px; }
-    .header h1 { margin: 0 0 5px; font-size: 21px; }
-    .header p { margin: 0; font-size: 13px; opacity: .9; }
-    #map { height: calc(100% - 76px); width: 100%; }
-    .leaflet-popup-content { font-size: 14px; }
-  </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Peta Sebaran Perumahan BAST 2026</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+html,body{margin:0;padding:0;font-family:Arial,sans-serif}
+header{padding:14px;background:#174a35;color:white}
+h2{margin:0;font-size:19px}
+#info{padding:12px;background:#f1f5f2;font-size:14px}
+#map{height:75vh;width:100%}
+</style>
 </head>
 <body>
-  <div class="header">
-    <h1>Peta Batas Wilayah Danapati</h1>
-    <p>Peta online interaktif • Batas kawasan ditampilkan dengan garis hijau</p>
-  </div>
-  <div id="map" aria-label="Peta batas wilayah Danapati"></div>
+<header><h2>Peta Sebaran Perumahan BAST 2026</h2></header>
+<div id="info">Memuat data kawasan perumahan...</div>
+<div id="map"></div>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const map=L.map('map').setView([-4.0,122.5],10);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{
+  maxZoom:19,
+  attribution:'&copy; OpenStreetMap'
+}).addTo(map);
 
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
-          integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
-  <script>
-    const boundaryData = {"type":"FeatureCollection","features":[{"id":"0","type":"Feature","properties":{"id":1,"NAMA PERUM":"DANAPATI","name":"Batas Wilayah Danapati"},"geometry":{"type":"Polygon","coordinates":[[[122.55500079530349,-4.049254133841626],[122.554614042833,-4.0501891361263676],[122.55467769606615,-4.050212938861599],[122.55409807961516,-4.051581008754042],[122.55373697114067,-4.050290355459927],[122.55393361347026,-4.049700879203462],[122.55406618663409,-4.049511916736586],[122.55418002361262,-4.0493623723923715],[122.55406566630982,-4.049121684951081],[122.55452993449373,-4.0489863365080705],[122.55450330831533,-4.049197638258387],[122.55477982892998,-4.049258100102496],[122.55500079530349,-4.049254133841626]]]}}]};
+const params=new URLSearchParams(location.search);
+const fitur=params.get('fitur');
 
-    const map = L.map('map');
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 19,
-      attribution: '&copy; OpenStreetMap contributors'
-    }).addTo(map);
+fetch('Kawasan_WGS84.geojson')
+.then(response=>{
+  if(!response.ok) throw new Error('File GeoJSON tidak ditemukan');
+  return response.json();
+})
+.then(data=>{
+  const features=data.features||[];
+  const index=fitur===null?-1:Number(fitur)-1;
+  const valid=Number.isInteger(index)&&index>=0&&index<features.length;
+  const selected=valid?[features[index]]:features;
 
-    const boundary = L.geoJSON(boundaryData, {
-      style: {
-        color: '#087443',
-        weight: 3,
-        opacity: 0.95,
-        fillColor: '#2bb673',
-        fillOpacity: 0.22
-      },
-      onEachFeature: function (feature, layer) {
-        layer.bindPopup('<b>Batas Wilayah Danapati</b>');
-      }
-    }).addTo(map);
+  const layer=L.geoJSON(selected,{
+    style:function(){
+      return {
+        color:valid?'#e00000':'#176b42',
+        weight:valid?4:2,
+        fillColor:valid?'#ffcc00':'#55aa77',
+        fillOpacity:0.45
+      };
+    },
+    onEachFeature:function(feature,layer){
+      const p=feature.properties||{};
+      const nama=p.KETERANGAN||'Nama kawasan tidak tersedia';
+      const id=p.id??'-';
+      layer.bindPopup('<b>'+nama+'</b><br>ID: '+id);
+    }
+  }).addTo(map);
 
-    map.fitBounds(boundary.getBounds(), { padding: [25, 25] });
-  </script>
+  if(layer.getBounds().isValid()){
+    map.fitBounds(layer.getBounds(),{padding:[30,30]});
+  }
+
+  if(valid){
+    const p=features[index].properties||{};
+    document.getElementById('info').innerHTML=
+      '<b>Kawasan terpilih:</b> '+(p.KETERANGAN||'-')+
+      '<br><b>ID:</b> '+(p.id??'-')+
+      '<br><b>Nomor bidang:</b> '+fitur+' dari '+features.length;
+  }else{
+    document.getElementById('info').innerHTML=
+      '<b>Peta seluruh kawasan perumahan</b><br>Jumlah bidang: '+features.length;
+  }
+})
+.catch(error=>{
+  document.getElementById('info').innerHTML=
+    'Gagal memuat data peta. Pastikan file Kawasan_WGS84.geojson sudah diunggah.';
+  console.error(error);
+});
+</script>
 </body>
 </html>
